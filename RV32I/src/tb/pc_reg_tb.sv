@@ -1,82 +1,96 @@
 `timescale 1ns/1ps
 
-module pc_reg_tb (
-    logic clock;
+module pc_reg_tb;
+    logic clock = 1'b0;
     logic reset;
-    logic[31:0] pc_in;
-    logic[31:0] pc_out;
-);
+    logic [31:0] pc_in;
+    logic [31:0] pc_out;
 
-pc_reg uut (
-    .clock (clock),
-    .reset (reset),
-    .pc_in (pc_in),
-    .pc_out (pc_out)
-);
+    pc_register uut (
+        .clock  (clock),
+        .reset  (reset),
+        .pc_in  (pc_in),
+        .pc_out (pc_out)
+    );
 
-always #5 clcok = ~clock;
+    always #5 clock = ~clock;
 
-assert_sync: assert property (@(posedge clock)
-    reset |=> (pc_out == 32'b0)
-) else $error("Reset does not work! PC Out is still %d", pc_out);
+    // Procedural equivalents of the original SVA concurrent assertions
+    logic        prev_valid = 1'b0;
+    logic        prev_reset = 1'b0;
+    logic [31:0] prev_pc_in = 32'b0;
+    int          errors = 0;
 
-assert_pc_transfer: assert property (@(posedge clock) disable iff (reset)
-    $past(!reset) |-> (pc_out == $past(pc_in))
-) else $error("pc_in does not pass PC value to pc_out");
-
-task automatic check_pc(input [31:0] expected_pc, input string test_value);
-    @(negedge clock);
-    assert (pc_out == exp_pc) begin
-        $display(It works!);
-    end else begin
-        $error("Mogged :(, pc_out is %d, expected_pc is %d", pc_out, expected_pc);
-        $fatal(1);
+    always @(posedge clock) begin
+        if (prev_valid) begin
+            if (prev_reset) begin
+                if (pc_out !== 32'b0) begin
+                    $error("Reset does not work! PC Out is still %0d", pc_out);
+                    errors++;
+                end
+            end else if (pc_out !== prev_pc_in) begin
+                $error("pc_in (%0d) does not pass PC value to pc_out (%0d)", prev_pc_in, pc_out);
+                errors++;
+            end
+        end
+        prev_valid <= 1'b1;
+        prev_reset <= reset;
+        prev_pc_in <= pc_in;
     end
-endtask
 
-initial begin
-    reset <= 1'b1;
-    pc_in <= 32'd11;
+    task automatic check_pc(input [31:0] expected_pc, input string test_value);
+        @(posedge clock);
+        @(negedge clock);
+        if (pc_out === expected_pc) begin
+            $display("PASS: %s (pc_out=%0d)", test_value, pc_out);
+        end else begin
+            $error("FAIL: %s - pc_out is %0d, expected_pc is %0d", test_value, pc_out, expected_pc);
+            errors++;
+            $fatal(1);
+        end
+    endtask
 
-    repeat (2) @(posedge_clock);
-    check_pc(32'b0, "Should have reset");
+    initial begin
+        reset <= 1'b1;
+        pc_in <= 32'd11;
 
-    @(posedge clock);
-    reset <= 1'b0;
-    pc_in <= 32'd4;
-    check_pc(32'd4, "PC is now 4");
+        repeat (2) @(posedge clock);
+        check_pc(32'd0, "Should have reset");
 
-    @(posedge clock);
-    reset <= 1'b0;
-    pc_in <= 32'd8;
-    check_pc(32'd5, "PC is now 8");
+        @(negedge clock);
+        reset <= 1'b0;
+        pc_in <= 32'd4;
+        check_pc(32'd4, "PC is now 4");
 
-    @(posedge clock);
-    reset <= 1'b0;
-    pc_in <= 32'd12;
-    check_pc(32'd5, "PC is now 12");
+        reset <= 1'b0;
+        pc_in <= 32'd8;
+        check_pc(32'd8, "PC is now 8");
 
-    @(posedge clock);
-    reset <= 1'b0;
-    pc_in <= 32'd100;
-    check_pc(32'd100, "PC is now 100");
+        reset <= 1'b0;
+        pc_in <= 32'd12;
+        check_pc(32'd12, "PC is now 12");
 
-    @(posedge clock);
-    reset <= 1'b0;
-    pc_in <= 32'hFFFFFFFF;
-    check_pc(32'hFFFFFFFF, "PC is now max (hypothetically)");
+        reset <= 1'b0;
+        pc_in <= 32'd100;
+        check_pc(32'd100, "PC is now 100");
 
-    @(posedge clock);
-    reset <= 1'b1;
-    pc_in <= 32'd16;
-    check_pc(32'd16, "PC is now 16");
+        reset <= 1'b0;
+        pc_in <= 32'hFFFFFFFF;
+        check_pc(32'hFFFFFFFF, "PC is now max (hypothetically)");
 
-    @(posedge clock);
-    reset <= 1'b0;
-    pc_in <= 32'd20;
-    check_pc(32'd16, "PC is now 20");
+        reset <= 1'b1;
+        pc_in <= 32'd16;
+        check_pc(32'd0, "Reset overrides pc_in=16");
 
-    $finish
-end
+        reset <= 1'b0;
+        pc_in <= 32'd20;
+        check_pc(32'd20, "PC is now 20");
+
+        if (errors == 0)
+            $display("ALL TESTS PASSED!");
+        else
+            $fatal(1, "TESTS FAILED: %0d errors", errors);
+        $finish;
+    end
 
 endmodule

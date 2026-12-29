@@ -27,25 +27,31 @@ module tb_mcu_top;
         .debug          (debug)
     );
 
-    assert_reset_pc: assert property (@(posedge clk)
-        reset |=> (dut.cpu_core.pc == 32'h0000_0000)
-    ) else $error("Reset failed");
+    // Procedural equivalents of the original SVA concurrent assertions
+    logic prev_valid = 1'b0;
+    logic prev_reset = 1'b0;
 
-    assert_x0_zero: assert property (@(posedge clk)
-        (dut.cpu_core.register.registers[0] == 32'h0)
-    ) else $error("x0 is not zero");
+    always @(posedge clk) begin
+        if (prev_valid && prev_reset && dut.cpu_core.pc !== 32'h0000_0000)
+            $error("Reset failed: pc=0x%08h", dut.cpu_core.pc);
 
-    assert_pc_aligned: assert property (@(posedge clk) disable iff (reset)
-        (dut.cpu_core.pc[1:0] == 2'b00)
-    ) else $error("PC is not aligned: 0x%08h", dut.cpu_core.pc);
+        if (dut.cpu_core.register.registers[0] !== 32'h0)
+            $error("x0 is not zero: 0x%08h", dut.cpu_core.register.registers[0]);
 
-    assert_uart_idle_high: assert property (@(posedge clk) disable iff (reset)
-        (!dut.uart_tx_busy) |-> (uart_tx == 1'b1)
-    ) else $error("UART TX low while idle");
+        if (!reset) begin
+            if (dut.cpu_core.pc[1:0] !== 2'b00)
+                $error("PC is not aligned: 0x%08h", dut.cpu_core.pc);
 
-    assert_dmem_isolation: assert property (@(posedge clk) disable iff (reset)
-        (dut.gpio_select || dut.uart_select) |-> (!dut.d_memory_we)
-    ) else $error("Data memory write signal sent during MMIO peripheral access");
+            if (!dut.uart_tx_busy && uart_tx !== 1'b1)
+                $error("UART TX low while idle");
+
+            if ((dut.gpio_select || dut.uart_select) && dut.d_memory_we)
+                $error("Data memory write signal sent during MMIO peripheral access");
+        end
+
+        prev_valid <= 1'b1;
+        prev_reset <= reset;
+    end
 
     task automatic check_uart_tx_byte(input logic [7:0] exp_byte);
         logic [7:0] captured_byte;
@@ -81,11 +87,13 @@ module tb_mcu_top;
         repeat (BAUD_CLKS) @(posedge clk);
         $display("UART RX: 0x%02h ('%c') at %0t", rx_byte, rx_byte, $time);
     endtask
+
     initial begin
         uart_rx          = 1'b1;
         tb_gpio_dir      = 32'h0000_0000;
         tb_gpio_data_out = 32'h0000_0000;
         reset            = 1'b1;
+        #1; // Wait for i_memory initial NBA zero-fill
         dut.cpu_core.i_memory.rom[0]  = 32'h00A0_0093;
         dut.cpu_core.i_memory.rom[1]  = 32'h0010_2223;
         dut.cpu_core.i_memory.rom[2]  = 32'h0040_2103;
@@ -104,6 +112,7 @@ module tb_mcu_top;
         reset = 1'b0;
         $display("Reset at %0t", $time);
 
+        repeat (3) @(posedge clk);
         @(negedge clk);
         assert (dut.data_memory.ram[1] === 32'd10)
             else $fatal(1, "S/b 10 in RAM[1]");

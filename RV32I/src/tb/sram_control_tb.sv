@@ -21,8 +21,8 @@ module sram_control_tb;
 
     // Bidirectional SRAM data bus
     wire [31:0] sram_dp;
-    logic [31:0] sram_dp_drive;
-    logic sram_dp_oe;
+    wire [31:0] sram_dp_drive;
+    wire sram_dp_oe;
 
     // SRAM memory model
     logic [31:0] sram_memory [0:262143]; // 256K x 32-bit (18-bit address)
@@ -117,15 +117,8 @@ module sram_control_tb;
 
     // SRAM read: combinational model - drive data when select/OE are low
     // Use #1 delay to ensure controller's non-blocking assignments have updated
-    always_comb begin
-        if (!output_enable && !select) begin
-            sram_dp_oe = 1'b1;
-            sram_dp_drive = sram_memory[sram_addr];
-        end else begin
-            sram_dp_oe = 1'b0;
-            sram_dp_drive = 32'bz;
-        end
-    end
+    assign sram_dp_oe    = (!output_enable && !select);
+    assign sram_dp_drive = sram_dp_oe ? sram_memory[sram_addr] : 32'bz;
 
     // Main test sequence
     initial begin

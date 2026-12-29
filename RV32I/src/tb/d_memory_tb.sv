@@ -1,40 +1,46 @@
 `timescale 1ns/1ps
 
-module d_memory_tb (
-    logic clock;
-    logic memory_write;
-    logic memory_read;
+module d_memory_tb;
+    logic        clock = 1'b0;
+    logic        memory_write;
+    logic        memory_read;
     logic [31:0] address;
     logic [31:0] data_write;
     logic [31:0] data_read;
-);
 
-d_memory uut (
-    .clock(clock),
-    .memory_write(memory_write),
-    .memory_read(memory_read),
-    .address(address),
-    .data_write(data_write),
-    .data_read(data_read)
-);
+    d_memory uut (
+        .clock        (clock),
+        .memory_write (memory_write),
+        .memory_read  (memory_read),
+        .address      (address),
+        .data_write   (data_write),
+        .data_read    (data_read)
+    );
 
-always #5 clcok = ~clock;
+    always #5 clock = ~clock;
 
-assert_no_reading: assert property (@(posedge clock)
-    !memory_read |-> (data_read = 32'b0)
-) else $error("data_read does not equal 0 when memory_read is low")
+    int errors = 0;
 
-task automatic check_read(input [31:0] expected_data, input string test_value);
-    @(negedge clock);
-    assert (data_read == exp_data) begin
-        $display(It works!);
-    end else begin
-        $error("Mogged :(, pc_out is %d, expected_pc is %d", pc_out, expected_pc);
-        $fatal(1);
+    // Procedural equivalent of the original SVA concurrent assertion
+    always @(posedge clock) begin
+        if (!memory_read && data_read !== 32'b0) begin
+            $error("data_read (%0d) does not equal 0 when memory_read is low", data_read);
+            errors++;
+        end
     end
-endtask
 
-initial begin
+    task automatic check_read(input [31:0] expected_data, input string test_value);
+        @(negedge clock);
+        if (data_read === expected_data) begin
+            $display("PASS: %s (data_read=%0d)", test_value, data_read);
+        end else begin
+            $error("FAIL: %s - data_read is %0d, expected_data is %0d", test_value, data_read, expected_data);
+            errors++;
+            $fatal(1);
+        end
+    endtask
+
+    initial begin
         memory_write <= 1'b0;
         memory_read  <= 1'b0;
         address      <= 32'b0;
@@ -61,19 +67,19 @@ initial begin
         memory_write <= 1'b0;
         memory_read  <= 1'b1;
         address      <= 32'd4;
-        check_read(32'd1, "Read word from 0x4");
+        check_read(32'd1, "Read word from addr 4");
 
         @(posedge clock);
         address <= 32'd5;
-        check_read(32'd1, "Wrong address offset");
+        check_read(32'd1, "Unaligned offset addr 5 -> word 1");
 
         @(posedge clock);
         address <= 32'd6;
-        check_read(32'd1, "Wrong address offset");
+        check_read(32'd1, "Unaligned offset addr 6 -> word 1");
 
         @(posedge clock);
         address <= 32'd7;
-        check_read(32'd1, "Wrong address offset");
+        check_read(32'd1, "Unaligned offset addr 7 -> word 1");
 
         @(posedge clock);
         memory_write <= 1'b0;
@@ -83,31 +89,36 @@ initial begin
 
         @(posedge clock);
         memory_read <= 1'b1;
-        check_read(32'd1, "Should still be 1");
+        check_read(32'd1, "Write disabled; should still be 1");
 
+        // Word-aligned byte addresses for ram[30] and ram[31] (30*4=120, 31*4=124)
         @(posedge clock);
         memory_write <= 1'b1;
         memory_read  <= 1'b0;
-        address      <= 32'd30;
+        address      <= 32'd120;
         data_write   <= 32'd3;
 
         @(posedge clock);
         memory_write <= 1'b0;
         memory_read  <= 1'b1;
-        check_read(32'd3, "Read word from 0x30");
+        check_read(32'd3, "Read word 30 (byte addr 120)");
 
         @(posedge clock);
         memory_write <= 1'b1;
         memory_read  <= 1'b0;
-        address      <= 32'd31;
+        address      <= 32'd124;
         data_write   <= 32'd4;
 
         @(posedge clock);
         memory_write <= 1'b0;
         memory_read  <= 1'b1;
-        check_read(32'd4, "Read word from 0x31)");
+        check_read(32'd4, "Read word 31 (byte addr 124)");
 
+        if (errors == 0)
+            $display("ALL TESTS PASSED!");
+        else
+            $fatal(1, "TESTS FAILED: %0d errors", errors);
         $finish;
-end
+    end
 
 endmodule

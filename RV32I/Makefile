@@ -38,9 +38,8 @@ $(eval $(call compile_tb,d_memory_tb,d_memory_tb.sv,$(RTL_DIR)/d_memory.v))
 $(eval $(call compile_tb,sram_control_tb,sram_control_tb.sv,$(RTL_DIR)/sram_control.v))
 
 # Integration benches (adjust RTL lists if your benches expect stubs/submodules)
-$(eval $(call compile_tb,core_tb,core_tb.v,$(RTL_DIR)/core.v $(RTL_DIR)/pc_reg.v $(RTL_DIR)/pc_adder.v $(RTL_DIR)/immediate.v $(RTL_DIR)/register.v $(RTL_DIR)/alu_control.v $(RTL_DIR)/alu.v $(RTL_DIR)/branch_comparator.v))
-$(eval $(call compile_tb,top_tb,top_tb.sv,$(RTL_DIR)/top.v $(RTL_DIR)/core.v $(RTL_DIR)/pc_reg.v $(RTL_DIR)/pc_adder.v $(RTL_DIR)/immediate.v $(RTL_DIR)/register.v $(RTL_DIR)/alu_control.v $(RTL_DIR)/alu.v $(RTL_DIR)/branch_comparator.v $(RTL_DIR)/i_memory.v $(RTL_DIR)/d_memory.v $(RTL_DIR)/sram_control.v $(RTL_DIR)/gpio.v $(RTL_DIR)/uart_rx.v $(RTL_DIR)/uart_tx.v))
-
+$(eval $(call compile_tb,core_tb,core_tb.v,$(RTL_DIR)/core.v $(RTL_DIR)/pc_reg.v $(RTL_DIR)/pc_adder.v $(RTL_DIR)/immediate.v $(RTL_DIR)/register.v $(RTL_DIR)/alu_control.v $(RTL_DIR)/alu.v $(RTL_DIR)/branch_comparator.v $(RTL_DIR)/i_memory.v $(RTL_DIR)/main.v))
+$(eval $(call compile_tb,top_tb,top_tb.sv,$(RTL_DIR)/top.v $(RTL_DIR)/core.v $(RTL_DIR)/pc_reg.v $(RTL_DIR)/pc_adder.v $(RTL_DIR)/immediate.v $(RTL_DIR)/register.v $(RTL_DIR)/alu_control.v $(RTL_DIR)/alu.v $(RTL_DIR)/branch_comparator.v $(RTL_DIR)/i_memory.v $(RTL_DIR)/d_memory.v $(RTL_DIR)/sram_control.v $(RTL_DIR)/gpio.v $(RTL_DIR)/uart_rx.v $(RTL_DIR)/uart_tx.v $(RTL_DIR)/main.v))
 # Regression suite
 PERIPH_TESTS := main_tb uart_rx_tb uart_tx_tb gpio_tb
 UNIT_TESTS   := alu_tb alu_control_tb branch_comparator_tb immediate_tb pc_reg_tb register_tb i_memory_tb d_memory_tb sram_control_tb
